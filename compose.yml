@@ -1,0 +1,34 @@
+x-env: &env
+  POSTGRES_HOST: db
+  POSTGRES_USER: postgres
+  POSTGRES_PASSWORD: postgres
+  POSTGRES_DB: simple_forum
+  POSTGRES_SSL: disable
+
+services:
+  simple-forum-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - 9600:9600
+    environment:
+      <<: *env
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:latest
+    shm_size: 128mb
+    volumes:
+      - db_data:/var/lib/postgresql/data/pgdata
+    environment:
+      <<: *env
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+
+volumes:
+  db_data:
