@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/rs/zerolog/log"
 )
 
 type APIServer struct {
@@ -28,6 +29,7 @@ func (s *APIServer) Run() {
 	r.Post("/login", Login)
 	r.Post("/delete_account", DeleteAccount)
 
+	log.Info().Msgf("listening on port %s", s.addr)
 	http.ListenAndServe(s.addr, r)
 }
 

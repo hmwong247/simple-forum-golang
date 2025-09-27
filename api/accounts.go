@@ -114,7 +114,7 @@ func Login(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	} else if !ok {
-		http.Error(w, "user does not exists", http.StatusBadRequest)
+		http.Error(w, "user does not exists or incorrect password", http.StatusBadRequest)
 		return
 	} else if ok {
 		passhash, err := db.GetUserPasshash(&accountReq)
@@ -128,7 +128,7 @@ func Login(w http.ResponseWriter, r *http.Request) {
 			str := fmt.Sprintf("welcome, %s", username)
 			w.Write([]byte(str))
 		} else {
-			http.Error(w, "Incorrect password", http.StatusForbidden)
+			http.Error(w, "user does not exists or incorrect password", http.StatusBadRequest)
 			return
 		}
 	}

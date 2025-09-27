@@ -13,13 +13,18 @@ import (
 )
 
 const (
+	// table: Users
 	USERS_QUERY_EXISTS = `SELECT username FROM Users WHERE username = $1;`
 
 	USERS_QUERY_PASSHASH = `SELECT passhash FROM Users WHERE username = $1;`
 
+	USERS_QUERY_ALL = `SELECT * FROM Users WHERE id = $1;`
+
 	USERS_INSERT_NEW = `INSERT INTO Users(username, passhash) VALUES ($1, $2);`
 
 	USERS_DELETE_ACCOUNT = `DELETE FROM Users WHERE username = $1;`
+
+	// table: Comments
 )
 
 var (
@@ -75,11 +80,12 @@ func createUserTable() error {
 
 func createCommentsTable() error {
 	query := `CREATE TABLE IF NOT EXISTS Comments (
-	id serial PRIMARY KEY,
+	id bigserial PRIMARY KEY,
 	created_at timestamptz NOT NULL,
 	modified_at timestamptz,
-	user_id UUID REFERENCES Users(id) ON DELETE CASCADE,
-	content text NOT NULL
+	user_id UUID NOT NULL REFERENCES Users(id) ON DELETE CASCADE,
+	content text NOT NULL,
+	reply bigserial REFERENCES Comments(id)
 	);`
 
 	_, err := db.Exec(query)
@@ -111,6 +117,11 @@ func DeleteUser(req *AccountRequest) error {
 	}
 
 	return nil
+}
+
+func GetUserModel(req *AccountRequest) (*UserModel, error) {
+
+	return &UserModel{}, nil
 }
 
 func GetUserPasshash(req *AccountRequest) (string, error) {
