@@ -1,0 +1,49 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/rs/zerolog/log"
+)
+
+func requireAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// authentication with JWT
+		authHeader := r.Header.Get("Authorization")
+		log.Info().Str("auth header", authHeader).Msg("")
+		if len(authHeader) == 0 {
+			http.Error(w, "", http.StatusUnauthorized)
+			return
+		}
+		tokenStr := strings.Split(authHeader, "Bearer ")[1]
+		log.Info().Str("token", tokenStr).Msg("auth with JWT")
+
+		token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (any, error) {
+			if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+				return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
+			}
+
+			return []byte(os.Getenv("JWT_SECRET")), nil
+		})
+		if err != nil {
+			log.Warn().Err(err).Msg("auth error")
+			http.Error(w, "", http.StatusUnauthorized)
+			return
+		}
+
+		claims, ok := token.Claims.(jwt.MapClaims)
+		if !ok {
+			log.Warn().Msg("token parse error")
+			http.Error(w, "", http.StatusInternalServerError)
+			return
+		}
+		ctx := context.WithValue(r.Context(), "userID", claims["userID"])
+
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}

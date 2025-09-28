@@ -22,12 +22,17 @@ func (s *APIServer) Run() {
 	r := chi.NewRouter()
 	r.Use(middleware.Logger)
 
+	// public api
 	r.Get("/", handleRoot)
-	r.Get("/note", Browse)
-	// r.Post("/account", handleAccounts)
-	r.Post("/register", Register)
-	r.Post("/login", Login)
-	r.Post("/delete_account", DeleteAccount)
+	r.Get("/browse", Browse)
+
+	// account api
+	r.Group(func(r chi.Router) {
+		r.Use(requireAuth)
+		r.Post("/account/delete", DeleteAccount)
+	})
+	r.Post("/account/register", Register)
+	r.Post("/account/login", Login)
 
 	log.Info().Msgf("listening on port %s", s.addr)
 	http.ListenAndServe(s.addr, r)

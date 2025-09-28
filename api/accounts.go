@@ -2,24 +2,29 @@ package api
 
 import (
 	"encoding/json"
-	"fmt"
+	"errors"
+	"io"
 	"main/db"
 	"net/http"
+	"os"
 	"strings"
+	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/rs/zerolog/log"
 	"golang.org/x/crypto/bcrypt"
 )
-
-func handleAccounts(w http.ResponseWriter, r *http.Request) {
-
-}
 
 func Register(w http.ResponseWriter, r *http.Request) {
 	var createUserReq db.AccountRequest
 	err := json.NewDecoder(r.Body).Decode(&createUserReq)
 	if err != nil {
-		http.Error(w, "json decode error", http.StatusInternalServerError)
+		if errors.Is(err, io.EOF) {
+			http.Error(w, "empty input", http.StatusBadRequest)
+		} else {
+			log.Error().Err(err).Msg("login error")
+			http.Error(w, "json decode error", http.StatusInternalServerError)
+		}
 		return
 	}
 
@@ -55,11 +60,18 @@ func Register(w http.ResponseWriter, r *http.Request) {
 }
 
 func DeleteAccount(w http.ResponseWriter, r *http.Request) {
+	// unknown bug, int64 cast to float64?
+	userID := r.Context().Value("userID").(float64)
+	log.Info().Float64("userID", userID).Msg("")
 	var accountReq db.AccountRequest
 	err := json.NewDecoder(r.Body).Decode(&accountReq)
 	if err != nil {
-		log.Error().Err(err).Msg("delete account error")
-		http.Error(w, "json decode error", http.StatusInternalServerError)
+		if errors.Is(err, io.EOF) {
+			http.Error(w, "empty input", http.StatusBadRequest)
+		} else {
+			log.Error().Err(err).Msg("delete account error")
+			http.Error(w, "json decode error", http.StatusInternalServerError)
+		}
 		return
 	}
 
@@ -94,8 +106,12 @@ func Login(w http.ResponseWriter, r *http.Request) {
 	var accountReq db.AccountRequest
 	err := json.NewDecoder(r.Body).Decode(&accountReq)
 	if err != nil {
-		log.Error().Err(err).Msg("login error")
-		http.Error(w, "json decode error", http.StatusInternalServerError)
+		if errors.Is(err, io.EOF) {
+			http.Error(w, "empty input", http.StatusBadRequest)
+		} else {
+			log.Error().Err(err).Msg("login error")
+			http.Error(w, "json decode error", http.StatusInternalServerError)
+		}
 		return
 	}
 
@@ -117,19 +133,40 @@ func Login(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "user does not exists or incorrect password", http.StatusBadRequest)
 		return
 	} else if ok {
-		passhash, err := db.GetUserPasshash(&accountReq)
+		userModel, err := db.GetUserModelByName(&accountReq)
 		if err != nil {
 			log.Error().Err(err).Msg("")
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 
-		if err := bcrypt.CompareHashAndPassword([]byte(passhash), []byte(accountReq.Passwd)); err == nil {
-			str := fmt.Sprintf("welcome, %s", username)
-			w.Write([]byte(str))
-		} else {
+		if err := bcrypt.CompareHashAndPassword([]byte(userModel.Passhash), []byte(accountReq.Passwd)); err != nil {
 			http.Error(w, "user does not exists or incorrect password", http.StatusBadRequest)
 			return
 		}
+
+		// str := fmt.Sprintf("welcome, %s, id: %v", username, userModel.ID)
+		// w.Write([]byte(str))
+		jwt, err := GenerateJWT(userModel.ID)
+		if err != nil {
+			log.Error().Err(err).Msg("jwt error")
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Write([]byte(jwt))
 	}
+}
+
+func GenerateJWT(userID int64) (string, error) {
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"exp":    time.Now().Add(time.Hour).Unix(),
+		"userID": userID,
+	})
+
+	tokenStr, err := token.SignedString([]byte(os.Getenv("JWT_SECRET")))
+	if err != nil {
+		return "", err
+	}
+
+	return tokenStr, nil
 }

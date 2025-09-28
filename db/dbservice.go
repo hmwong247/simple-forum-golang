@@ -7,6 +7,7 @@ import (
 	"os"
 	"sync"
 
+	"github.com/bwmarrin/snowflake"
 	_ "github.com/lib/pq"
 	"github.com/rs/zerolog/log"
 	"golang.org/x/crypto/bcrypt"
@@ -16,20 +17,47 @@ const (
 	// table: Users
 	USERS_QUERY_EXISTS = `SELECT username FROM Users WHERE username = $1;`
 
-	USERS_QUERY_PASSHASH = `SELECT passhash FROM Users WHERE username = $1;`
+	USERS_QUERY_ALL_ID   = `SELECT * FROM Users WHERE id = $1;`
+	USERS_QUERY_ALL_NAME = `SELECT * FROM Users WHERE username = $1;`
 
-	USERS_QUERY_ALL = `SELECT * FROM Users WHERE id = $1;`
-
-	USERS_INSERT_NEW = `INSERT INTO Users(username, passhash) VALUES ($1, $2);`
+	USERS_INSERT_NEW = `INSERT INTO Users(id, username, passhash) VALUES ($1, $2, $3);`
 
 	USERS_DELETE_ACCOUNT = `DELETE FROM Users WHERE username = $1;`
 
 	// table: Comments
 )
 
+func createUserTable() error {
+	query := `CREATE TABLE IF NOT EXISTS Users (
+	id bigint PRIMARY KEY,
+	username varchar(128) UNIQUE NOT NULL,
+	passhash varchar(100) NOT NULL,
+	created_at timestamptz NOT NULL DEFAULT now()
+	);`
+
+	_, err := db.Exec(query)
+	return err
+}
+
+func createCommentsTable() error {
+	query := `CREATE TABLE IF NOT EXISTS Comments (
+	id bigint PRIMARY KEY,
+	created_at timestamptz NOT NULL,
+	modified_at timestamptz,
+	user_id bigint NOT NULL REFERENCES Users(id) ON DELETE CASCADE,
+	content text NOT NULL,
+	reply_id bigint REFERENCES Comments(id)
+	);`
+
+	_, err := db.Exec(query)
+	return err
+}
+
 var (
 	db   *sql.DB = nil
 	once sync.Once
+
+	sfNode map[TABLE_NAME]*snowflake.Node = make(map[TABLE_NAME]*snowflake.Node)
 )
 
 func init() {
@@ -41,9 +69,21 @@ func init() {
 		log.Error().Err(err).Msg("")
 		panic(err)
 	}
+	if node, err := snowflake.NewNode(int64(USERS)); err != nil {
+		log.Error().Err(err).Msg("")
+		panic(err)
+	} else {
+		sfNode[USERS] = node
+	}
 	if err := createCommentsTable(); err != nil {
 		log.Error().Err(err).Msg("")
 		panic(err)
+	}
+	if node, err := snowflake.NewNode(int64(COMMENTS)); err != nil {
+		log.Error().Err(err).Msg("")
+		panic(err)
+	} else {
+		sfNode[COMMENTS] = node
 	}
 }
 
@@ -66,42 +106,27 @@ func getDB() *sql.DB {
 	return db
 }
 
-func createUserTable() error {
-	query := `CREATE TABLE IF NOT EXISTS Users (
-	id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-	username varchar(128) UNIQUE NOT NULL,
-	passhash varchar(100) NOT NULL,
-	created_at timestamptz NOT NULL DEFAULT now()
-	);`
-
-	_, err := db.Exec(query)
-	return err
-}
-
-func createCommentsTable() error {
-	query := `CREATE TABLE IF NOT EXISTS Comments (
-	id bigserial PRIMARY KEY,
-	created_at timestamptz NOT NULL,
-	modified_at timestamptz,
-	user_id UUID NOT NULL REFERENCES Users(id) ON DELETE CASCADE,
-	content text NOT NULL,
-	reply bigserial REFERENCES Comments(id)
-	);`
-
-	_, err := db.Exec(query)
-	return err
-}
-
 // Exposed
 // ___
+func newSnowflakeID(key TABLE_NAME) (int64, error) {
+	if node, exists := sfNode[key]; !exists {
+		return 0, fmt.Errorf("Snowflake node does not exists: %v", key)
+	} else {
+		return int64(node.Generate()), nil
+	}
+}
 
 func CreateUser(req *AccountRequest) error {
 	passhash, err := bcrypt.GenerateFromPassword([]byte(req.Passwd), bcrypt.DefaultCost)
 	if err != nil {
 		return err
 	}
+	id, err := newSnowflakeID(USERS)
+	if err != nil {
+		return err
+	}
 	query := USERS_INSERT_NEW
-	_, err = db.Exec(query, req.Username, passhash)
+	_, err = db.Exec(query, id, req.Username, passhash)
 	if err != nil {
 		return err
 	}
@@ -119,20 +144,22 @@ func DeleteUser(req *AccountRequest) error {
 	return nil
 }
 
-func GetUserModel(req *AccountRequest) (*UserModel, error) {
+func GetUserModelByID(id int64) (*UserModel, error) {
+	var userModel UserModel
+	query := USERS_QUERY_ALL_ID
+	row := db.QueryRow(query, id)
+	err := userModel.MaptoModel(row)
 
-	return &UserModel{}, nil
+	return &userModel, err
 }
 
-func GetUserPasshash(req *AccountRequest) (string, error) {
-	var passhash string
-	query := USERS_QUERY_PASSHASH
+func GetUserModelByName(req *AccountRequest) (*UserModel, error) {
+	var userModel UserModel
+	query := USERS_QUERY_ALL_NAME
 	row := db.QueryRow(query, req.Username)
-	if err := row.Scan(&passhash); err != nil {
-		return "", err
-	}
+	err := userModel.MaptoModel(row)
 
-	return passhash, nil
+	return &userModel, err
 }
 
 func UpdateUserPasshash(req *AccountRequest) error {
