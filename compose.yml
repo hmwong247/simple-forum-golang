@@ -19,10 +19,10 @@ services:
         condition: service_healthy
 
   db:
-    image: postgres:latest
+    image: postgres:18
     shm_size: 128mb
     volumes:
-      - db_data:/var/lib/postgresql/data/pgdata
+      - db_data:/var/lib/postgresql/18/docker
     environment:
       <<: *env
     healthcheck:
