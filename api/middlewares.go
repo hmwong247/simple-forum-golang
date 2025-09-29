@@ -23,7 +23,7 @@ func requireAuth(next http.Handler) http.Handler {
 		tokenStr := strings.Split(authHeader, "Bearer ")[1]
 		log.Info().Str("token", tokenStr).Msg("auth with JWT")
 
-		token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (any, error) {
+		token, err := jwt.ParseWithClaims(tokenStr, &jwtclaims{}, func(t *jwt.Token) (any, error) {
 			if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
 				return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
 			}
@@ -36,13 +36,13 @@ func requireAuth(next http.Handler) http.Handler {
 			return
 		}
 
-		claims, ok := token.Claims.(jwt.MapClaims)
+		claims, ok := token.Claims.(*jwtclaims)
 		if !ok {
 			log.Warn().Msg("token parse error")
 			http.Error(w, "", http.StatusInternalServerError)
 			return
 		}
-		ctx := context.WithValue(r.Context(), "userID", claims["userID"])
+		ctx := context.WithValue(r.Context(), jwtUserID{}, claims.UserID)
 
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

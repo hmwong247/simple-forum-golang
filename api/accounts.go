@@ -60,9 +60,8 @@ func Register(w http.ResponseWriter, r *http.Request) {
 }
 
 func DeleteAccount(w http.ResponseWriter, r *http.Request) {
-	// unknown bug, int64 cast to float64?
-	userID := r.Context().Value("userID").(float64)
-	log.Info().Float64("userID", userID).Msg("")
+	userID := r.Context().Value(jwtUserID{}).(int64)
+	log.Info().Int64("userID", userID).Msg("")
 	var accountReq db.AccountRequest
 	err := json.NewDecoder(r.Body).Decode(&accountReq)
 	if err != nil {
@@ -158,9 +157,11 @@ func Login(w http.ResponseWriter, r *http.Request) {
 }
 
 func GenerateJWT(userID int64) (string, error) {
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-		"exp":    time.Now().Add(time.Hour).Unix(),
-		"userID": userID,
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwtclaims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+		},
+		UserID: userID,
 	})
 
 	tokenStr, err := token.SignedString([]byte(os.Getenv("JWT_SECRET")))
