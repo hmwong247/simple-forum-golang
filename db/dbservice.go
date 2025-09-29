@@ -8,11 +8,32 @@ import (
 	"sync"
 
 	"github.com/bwmarrin/snowflake"
+	"github.com/jmoiron/sqlx"
 	_ "github.com/lib/pq"
 	"github.com/rs/zerolog/log"
 	"golang.org/x/crypto/bcrypt"
 )
 
+// table schema
+const (
+	TABLE_USERS = `CREATE TABLE IF NOT EXISTS Users (
+	id bigint PRIMARY KEY,
+	username varchar(128) UNIQUE NOT NULL,
+	passhash varchar(100) NOT NULL,
+	created_at timestamptz NOT NULL DEFAULT now()
+	);`
+
+	TABLE_COMMENTS = `CREATE TABLE IF NOT EXISTS Comments (
+	id bigint PRIMARY KEY,
+	created_at timestamptz NOT NULL,
+	modified_at timestamptz,
+	user_id bigint NOT NULL REFERENCES Users(id) ON DELETE CASCADE,
+	content text NOT NULL,
+	reply_id bigint REFERENCES Comments(id)
+	);`
+)
+
+// SQL query
 const (
 	// table: Users
 	// create
@@ -40,37 +61,11 @@ const (
 	// delete
 )
 
-func createUserTable() error {
-	query := `CREATE TABLE IF NOT EXISTS Users (
-	id bigint PRIMARY KEY,
-	username varchar(128) UNIQUE NOT NULL,
-	passhash varchar(100) NOT NULL,
-	created_at timestamptz NOT NULL DEFAULT now()
-	);`
-
-	_, err := db.Exec(query)
-	return err
-}
-
-func createCommentsTable() error {
-	query := `CREATE TABLE IF NOT EXISTS Comments (
-	id bigint PRIMARY KEY,
-	created_at timestamptz NOT NULL,
-	modified_at timestamptz,
-	user_id bigint NOT NULL REFERENCES Users(id) ON DELETE CASCADE,
-	content text NOT NULL,
-	reply_id bigint REFERENCES Comments(id)
-	);`
-
-	_, err := db.Exec(query)
-	return err
-}
-
 var (
-	db   *sql.DB = nil
+	db   *sqlx.DB = nil
 	once sync.Once
 
-	sfNode map[TABLE_NAME]*snowflake.Node = make(map[TABLE_NAME]*snowflake.Node)
+	sfNode map[TABLE_KEY]*snowflake.Node = make(map[TABLE_KEY]*snowflake.Node)
 )
 
 func init() {
@@ -78,19 +73,12 @@ func init() {
 	if err := db.Ping(); err != nil {
 		log.Error().Err(err).Msg("")
 	}
-	if err := createUserTable(); err != nil {
-		log.Error().Err(err).Msg("")
-		panic(err)
-	}
+	db.MustExec(TABLE_USERS + TABLE_COMMENTS)
 	if node, err := snowflake.NewNode(int64(USERS)); err != nil {
 		log.Error().Err(err).Msg("")
 		panic(err)
 	} else {
 		sfNode[USERS] = node
-	}
-	if err := createCommentsTable(); err != nil {
-		log.Error().Err(err).Msg("")
-		panic(err)
 	}
 	if node, err := snowflake.NewNode(int64(COMMENTS)); err != nil {
 		log.Error().Err(err).Msg("")
@@ -100,7 +88,7 @@ func init() {
 	}
 }
 
-func getDB() *sql.DB {
+func getDB() *sqlx.DB {
 	once.Do(func() {
 		var err error = nil
 		if db == nil {
@@ -110,7 +98,7 @@ func getDB() *sql.DB {
 			dbname := os.Getenv("POSTGRES_DB")
 			sslmode := os.Getenv("POSTGRES_SSL")
 			connStr := fmt.Sprintf("host=%s user=%s password=%s dbname=%s sslmode=%s", host, user, password, dbname, sslmode)
-			db, err = sql.Open("postgres", connStr)
+			db, err = sqlx.Open("postgres", connStr)
 			if err != nil {
 				panic(err)
 			}
@@ -121,7 +109,7 @@ func getDB() *sql.DB {
 
 // Exposed
 // ___
-func newSnowflakeID(key TABLE_NAME) (int64, error) {
+func newSnowflakeID(key TABLE_KEY) (int64, error) {
 	if node, exists := sfNode[key]; !exists {
 		return 0, fmt.Errorf("Snowflake node does not exists: %v", key)
 	} else {
@@ -160,8 +148,8 @@ func DeleteUser(userID int64) error {
 func GetUserModelByID(id int64) (*UserModel, error) {
 	var userModel UserModel
 	query := USERS_QUERY_ALL_ID
-	row := db.QueryRow(query, id)
-	err := userModel.MaptoModel(row)
+	row := db.QueryRowx(query, id)
+	err := row.StructScan(&userModel)
 
 	return &userModel, err
 }
@@ -169,8 +157,8 @@ func GetUserModelByID(id int64) (*UserModel, error) {
 func GetUserModelByName(req *AccountRequest) (*UserModel, error) {
 	var userModel UserModel
 	query := USERS_QUERY_ALL_NAME
-	row := db.QueryRow(query, req.Username)
-	err := userModel.MaptoModel(row)
+	row := db.QueryRowx(query, req.Username)
+	err := row.StructScan(&userModel)
 
 	return &userModel, err
 }
@@ -182,7 +170,7 @@ func UpdateUserPasshash(req *AccountRequest) error {
 
 func UsersnameExists(username string) (bool, error) {
 	query := USERS_QUERY_NAME_EXISTS
-	row := db.QueryRow(query, username)
+	row := db.QueryRowx(query, username)
 	var scannedUsername string
 	if err := row.Scan(&scannedUsername); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

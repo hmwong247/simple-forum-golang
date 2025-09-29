@@ -1,36 +1,30 @@
 package db
 
 import (
-	"database/sql"
 	"time"
 )
 
-type TABLE_NAME int
+type TABLE_KEY int
 
 const (
-	USERS TABLE_NAME = iota
+	USERS TABLE_KEY = iota
 	COMMENTS
 )
 
 type UserModel struct {
-	ID        int64
-	Username  string
-	Passhash  string
-	CreatedAt time.Time
+	ID        int64     `db:"id" json:"id"`
+	Username  string    `db:"username" json:"username"`
+	Passhash  string    `db:"passhash" json:"-"`
+	CreatedAt time.Time `db:"created_at" json:"created_at"`
 }
 
-func (model *UserModel) MaptoModel(row *sql.Row) error {
-	err := row.Scan(
-		&model.ID,
-		&model.Username,
-		&model.Passhash,
-		&model.CreatedAt,
-	)
-	if err != nil {
-		return err
-	}
-
-	return nil
+type CommentModel struct {
+	ID         int64     `db:"id" json:"id"`
+	CreatedAt  time.Time `db:"created_at" json:"created_at"`
+	ModifiedAt time.Time `db:"modified_at" json:"modified_at,omitempty"`
+	UserID     int64     `db:"user_id" json:"user_id"`
+	Content    string    `db:"content" json:"content"`
+	ReplyID    int64     `db:"reply_id" json:"reply_id,omitempty"`
 }
 
 type AccountRequest struct {

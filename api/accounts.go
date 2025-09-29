@@ -131,6 +131,12 @@ func Login(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Write([]byte(jwt))
+		userJSON, err := json.Marshal(userModel)
+		if err != nil {
+			log.Error().Err(err).Msg("login json error")
+			return
+		}
+		w.Write([]byte(userJSON))
 	}
 }
 
