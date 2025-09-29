@@ -40,7 +40,7 @@ func Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// find if user ok
-	if ok, err := db.UsersExists(username); err != nil {
+	if ok, err := db.UsersnameExists(username); err != nil {
 		log.Error().Err(err).Msg("register error")
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -62,39 +62,17 @@ func Register(w http.ResponseWriter, r *http.Request) {
 func DeleteAccount(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(jwtUserID{}).(int64)
 	log.Info().Int64("userID", userID).Msg("")
-	var accountReq db.AccountRequest
-	err := json.NewDecoder(r.Body).Decode(&accountReq)
-	if err != nil {
-		if errors.Is(err, io.EOF) {
-			http.Error(w, "empty input", http.StatusBadRequest)
-		} else {
-			log.Error().Err(err).Msg("delete account error")
-			http.Error(w, "json decode error", http.StatusInternalServerError)
-		}
-		return
-	}
-
-	username := strings.TrimSpace(accountReq.Username)
-	if len(username) == 0 {
-		http.Error(w, username, http.StatusBadRequest)
-		return
-	}
-	passwd := accountReq.Passwd
-	if len(passwd) == 0 {
-		http.Error(w, passwd, http.StatusBadRequest)
-		return
-	}
-
-	if ok, err := db.UsersExists(accountReq.Username); err != nil {
-		log.Error().Err(err).Msg("")
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if ok, err := db.UsersIDExists(userID); err != nil {
+		log.Error().Err(err).Msg("delete account error")
+		http.Error(w, "", http.StatusInternalServerError)
 		return
 	} else if !ok {
 		http.Error(w, "user does not exists", http.StatusBadRequest)
 		return
-	} else if ok {
-		err := db.DeleteUser(&accountReq)
+	} else {
+		err := db.DeleteUser(userID)
 		if err != nil {
+			log.Warn().Err(err).Msg("delete user error")
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -124,7 +102,7 @@ func Login(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, passwd, http.StatusBadRequest)
 		return
 	}
-	if ok, err := db.UsersExists(accountReq.Username); err != nil {
+	if ok, err := db.UsersnameExists(accountReq.Username); err != nil {
 		log.Error().Err(err).Msg("")
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

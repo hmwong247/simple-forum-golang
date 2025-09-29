@@ -15,16 +15,29 @@ import (
 
 const (
 	// table: Users
-	USERS_QUERY_EXISTS = `SELECT username FROM Users WHERE username = $1;`
-
-	USERS_QUERY_ALL_ID   = `SELECT * FROM Users WHERE id = $1;`
-	USERS_QUERY_ALL_NAME = `SELECT * FROM Users WHERE username = $1;`
-
+	// create
 	USERS_INSERT_NEW = `INSERT INTO Users(id, username, passhash) VALUES ($1, $2, $3);`
 
-	USERS_DELETE_ACCOUNT = `DELETE FROM Users WHERE username = $1;`
+	// read
+	USERS_QUERY_ID_EXISTS   = `SELECT id FROM Users WHERE id = $1;`
+	USERS_QUERY_NAME_EXISTS = `SELECT username FROM Users WHERE username = $1;`
+	USERS_QUERY_ALL_ID      = `SELECT * FROM Users WHERE id = $1;`
+	USERS_QUERY_ALL_NAME    = `SELECT * FROM Users WHERE username = $1;`
+
+	// update
+
+	// delete
+	USERS_DELETE_ACCOUNT = `DELETE FROM Users WHERE id = $1;`
 
 	// table: Comments
+	// create
+
+	// read
+	COMMENTS_QUERY_ALL = `SELECT * FROM COMMENTS;`
+
+	// update
+
+	// delete
 )
 
 func createUserTable() error {
@@ -134,9 +147,9 @@ func CreateUser(req *AccountRequest) error {
 	return nil
 }
 
-func DeleteUser(req *AccountRequest) error {
+func DeleteUser(userID int64) error {
 	query := USERS_DELETE_ACCOUNT
-	_, err := db.Exec(query, req.Username)
+	_, err := db.Exec(query, userID)
 	if err != nil {
 		return err
 	}
@@ -167,8 +180,8 @@ func UpdateUserPasshash(req *AccountRequest) error {
 	return nil
 }
 
-func UsersExists(username string) (bool, error) {
-	query := USERS_QUERY_EXISTS
+func UsersnameExists(username string) (bool, error) {
+	query := USERS_QUERY_NAME_EXISTS
 	row := db.QueryRow(query, username)
 	var scannedUsername string
 	if err := row.Scan(&scannedUsername); err != nil {
@@ -179,5 +192,20 @@ func UsersExists(username string) (bool, error) {
 	}
 	log.Info().Str("username", scannedUsername).Msg("user found")
 
-	return (len(scannedUsername) > 0), nil
+	return true, nil
+}
+
+func UsersIDExists(userID int64) (bool, error) {
+	query := USERS_QUERY_ID_EXISTS
+	row := db.QueryRow(query, userID)
+	var scannedID int64
+	if err := row.Scan(&scannedID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	log.Info().Int64("userID", scannedID).Msg("user found")
+
+	return true, nil
 }
