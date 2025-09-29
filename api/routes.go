@@ -24,15 +24,22 @@ func (s *APIServer) Run() {
 
 	// public api
 	r.Get("/", handleRoot)
-	r.Get("/browse", Browse)
+	r.Get("/browse", ReadComment)
+	r.Post("/account/register", Register)
+	r.Post("/account/login", Login)
 
 	// account api
 	r.Group(func(r chi.Router) {
 		r.Use(requireAuth)
 		r.Post("/account/delete", DeleteAccount)
 	})
-	r.Post("/account/register", Register)
-	r.Post("/account/login", Login)
+
+	// comment api
+	r.Group(func(r chi.Router) {
+		r.Use(requireAuth)
+		r.Use(readPostComment)
+		r.Post("/comment/new", PostComment)
+	})
 
 	log.Info().Msgf("listening on port %s", s.addr)
 	http.ListenAndServe(s.addr, r)

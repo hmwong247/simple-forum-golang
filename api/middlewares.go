@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"main/db"
 	"net/http"
 	"os"
 	"strings"
@@ -44,6 +46,23 @@ func requireAuth(next http.Handler) http.Handler {
 		}
 		ctx := context.WithValue(r.Context(), jwtUserID{}, claims.UserID)
 
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func readPostComment(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var commentReq db.CommentRequest
+
+		maxReader := http.MaxBytesReader(w, r.Body, 10*1024)
+		err := json.NewDecoder(maxReader).Decode(&commentReq)
+		if err != nil {
+			log.Warn().Err(err).Msg("json error")
+			http.Error(w, "Invalid input", http.StatusBadRequest)
+			return
+		}
+
+		ctx := context.WithValue(r.Context(), commentReqKey{}, &commentReq)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

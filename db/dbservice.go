@@ -25,7 +25,7 @@ const (
 
 	TABLE_COMMENTS = `CREATE TABLE IF NOT EXISTS Comments (
 	id bigint PRIMARY KEY,
-	created_at timestamptz NOT NULL,
+	created_at timestamptz NOT NULL DEFAULT now(),
 	modified_at timestamptz,
 	user_id bigint NOT NULL REFERENCES Users(id) ON DELETE CASCADE,
 	content text NOT NULL,
@@ -52,6 +52,7 @@ const (
 
 	// table: Comments
 	// create
+	COMMENTS_INSERT_NEW = `INSERT INTO Comments(id, user_id, content) VALUES (:id, :user_id, :content);`
 
 	// read
 	COMMENTS_QUERY_ALL = `SELECT * FROM COMMENTS;`
@@ -59,13 +60,14 @@ const (
 	// update
 
 	// delete
+
 )
 
 var (
 	db   *sqlx.DB = nil
 	once sync.Once
 
-	sfNode map[TABLE_KEY]*snowflake.Node = make(map[TABLE_KEY]*snowflake.Node)
+	sfNode map[TableKey]*snowflake.Node = make(map[TableKey]*snowflake.Node)
 )
 
 func init() {
@@ -109,7 +111,7 @@ func getDB() *sqlx.DB {
 
 // Exposed
 // ___
-func newSnowflakeID(key TABLE_KEY) (int64, error) {
+func newSnowflakeID(key TableKey) (int64, error) {
 	if node, exists := sfNode[key]; !exists {
 		return 0, fmt.Errorf("Snowflake node does not exists: %v", key)
 	} else {
@@ -196,4 +198,39 @@ func UsersIDExists(userID int64) (bool, error) {
 	log.Info().Int64("userID", scannedID).Msg("user found")
 
 	return true, nil
+}
+
+func CreateComment(req *CommentRequest) error {
+	id, err := newSnowflakeID(COMMENTS)
+	if err != nil {
+		return err
+	}
+	model := CommentModel{
+		ID:      id,
+		UserID:  req.UserID,
+		Content: req.Content,
+		// ReplyID: sql.NullInt64{
+		// 	Int64: req.ReplyID,
+		// 	Valid: true,
+		// },
+	}
+	_, err = db.NamedExec(COMMENTS_INSERT_NEW, model)
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func ReadAllComment() (*[]CommentModel, error) {
+	var comments []CommentModel
+	err := db.Select(&comments, COMMENTS_QUERY_ALL)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return &[]CommentModel{}, nil
+		}
+		return &[]CommentModel{}, err
+	}
+
+	return &comments, nil
 }
