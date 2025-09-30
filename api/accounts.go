@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"main/api/request"
 	"main/db"
 	"net/http"
 	"os"
@@ -16,7 +17,7 @@ import (
 )
 
 func Register(w http.ResponseWriter, r *http.Request) {
-	var createUserReq db.AccountRequest
+	var createUserReq request.AccountRequest
 	err := json.NewDecoder(r.Body).Decode(&createUserReq)
 	if err != nil {
 		if errors.Is(err, io.EOF) {
@@ -80,7 +81,7 @@ func DeleteAccount(w http.ResponseWriter, r *http.Request) {
 }
 
 func Login(w http.ResponseWriter, r *http.Request) {
-	var accountReq db.AccountRequest
+	var accountReq request.AccountRequest
 	err := json.NewDecoder(r.Body).Decode(&accountReq)
 	if err != nil {
 		if errors.Is(err, io.EOF) {
@@ -122,8 +123,6 @@ func Login(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		// str := fmt.Sprintf("welcome, %s, id: %v", username, userModel.ID)
-		// w.Write([]byte(str))
 		jwt, err := GenerateJWT(userModel.ID)
 		if err != nil {
 			log.Error().Err(err).Msg("jwt error")
@@ -131,12 +130,12 @@ func Login(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Write([]byte(jwt))
-		userJSON, err := json.Marshal(userModel)
-		if err != nil {
-			log.Error().Err(err).Msg("login json error")
-			return
-		}
-		w.Write([]byte(userJSON))
+		// userJSON, err := json.Marshal(userModel)
+		// if err != nil {
+		// 	log.Error().Err(err).Msg("login json error")
+		// 	return
+		// }
+		// w.Write([]byte(userJSON))
 	}
 }
 

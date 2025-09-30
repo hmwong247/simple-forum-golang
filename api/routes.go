@@ -42,7 +42,10 @@ func (s *APIServer) Run() {
 	})
 
 	log.Info().Msgf("listening on port %s", s.addr)
-	http.ListenAndServe(s.addr, r)
+	if err := http.ListenAndServe(s.addr, r); err != nil {
+		log.Fatal().Err(err).Msg("Server panic")
+	}
+
 }
 
 func handleRoot(w http.ResponseWriter, r *http.Request) {

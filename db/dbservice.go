@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"main/api/request"
 	"os"
 	"sync"
 
@@ -52,12 +53,14 @@ const (
 
 	// table: Comments
 	// create
-	COMMENTS_INSERT_NEW = `INSERT INTO Comments(id, user_id, content) VALUES (:id, :user_id, :content);`
+	COMMENTS_INSERT_NEW = `INSERT INTO Comments(id, user_id, content, reply_id) VALUES (:id, :user_id, :content, :reply_id);`
 
 	// read
-	COMMENTS_QUERY_ALL = `SELECT * FROM COMMENTS;`
+	COMMENTS_QUERY_ID_EXISTS = `SELECT id FROM Comments WHERE id = $1;`
+	COMMENTS_QUERY_ALL       = `SELECT * FROM COMMENTS;`
 
 	// update
+	// COMMENTS_UDPATE_CONTENT = ``
 
 	// delete
 
@@ -119,7 +122,7 @@ func newSnowflakeID(key TableKey) (int64, error) {
 	}
 }
 
-func CreateUser(req *AccountRequest) error {
+func CreateUser(req *request.AccountRequest) error {
 	passhash, err := bcrypt.GenerateFromPassword([]byte(req.Passwd), bcrypt.DefaultCost)
 	if err != nil {
 		return err
@@ -156,7 +159,7 @@ func GetUserModelByID(id int64) (*UserModel, error) {
 	return &userModel, err
 }
 
-func GetUserModelByName(req *AccountRequest) (*UserModel, error) {
+func GetUserModelByName(req *request.AccountRequest) (*UserModel, error) {
 	var userModel UserModel
 	query := USERS_QUERY_ALL_NAME
 	row := db.QueryRowx(query, req.Username)
@@ -165,7 +168,7 @@ func GetUserModelByName(req *AccountRequest) (*UserModel, error) {
 	return &userModel, err
 }
 
-func UpdateUserPasshash(req *AccountRequest) error {
+func UpdateUserPasshash(req *request.AccountRequest) error {
 
 	return nil
 }
@@ -200,20 +203,25 @@ func UsersIDExists(userID int64) (bool, error) {
 	return true, nil
 }
 
-func CreateComment(req *CommentRequest) error {
+func CreateComment(req *request.CommentRequest) error {
 	id, err := newSnowflakeID(COMMENTS)
 	if err != nil {
 		return err
+	}
+	var replyID sql.NullInt64
+	if req.ReplyID != 0 {
+		replyID.Int64 = req.ReplyID
+		replyID.Valid = true
+	} else {
+		replyID.Valid = false
 	}
 	model := CommentModel{
 		ID:      id,
 		UserID:  req.UserID,
 		Content: req.Content,
-		// ReplyID: sql.NullInt64{
-		// 	Int64: req.ReplyID,
-		// 	Valid: true,
-		// },
+		ReplyID: &replyID,
 	}
+	log.Info().Any("replyID", model.ReplyID).Msg("db createcomment")
 	_, err = db.NamedExec(COMMENTS_INSERT_NEW, model)
 	if err != nil {
 		return err
@@ -233,4 +241,17 @@ func ReadAllComment() (*[]CommentModel, error) {
 	}
 
 	return &comments, nil
+}
+
+func CommentExists(id int64) (bool, error) {
+	row := db.QueryRowx(COMMENTS_QUERY_ID_EXISTS, id)
+	var _id int64
+	if err := row.Scan(&_id); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+
+	return true, nil
 }

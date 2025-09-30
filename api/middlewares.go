@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"main/db"
+	"main/api/request"
 	"net/http"
 	"os"
 	"strings"
@@ -52,7 +52,7 @@ func requireAuth(next http.Handler) http.Handler {
 
 func readPostComment(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var commentReq db.CommentRequest
+		var commentReq request.CommentRequest
 
 		maxReader := http.MaxBytesReader(w, r.Body, 10*1024)
 		err := json.NewDecoder(maxReader).Decode(&commentReq)

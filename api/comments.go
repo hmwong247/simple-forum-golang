@@ -2,6 +2,8 @@ package api
 
 import (
 	"encoding/json"
+	"main/api/request"
+	"main/api/response"
 	"main/db"
 	"net/http"
 
@@ -9,13 +11,19 @@ import (
 )
 
 func ReadComment(w http.ResponseWriter, r *http.Request) {
-	cmModels, err := db.ReadAllComment()
+	models, err := db.ReadAllComment()
 	if err != nil {
 		log.Error().Err(err).Msg("read comment error")
 		http.Error(w, "", http.StatusInternalServerError)
 		return
 	}
-	err = json.NewEncoder(w).Encode(&cmModels)
+
+	var comments = []response.ApiComment{}
+	for _, model := range *models {
+		comments = append(comments, model.ToApiModel())
+	}
+
+	err = json.NewEncoder(w).Encode(&comments)
 	if err != nil {
 		log.Error().Err(err).Msg("json encode error")
 		http.Error(w, "", http.StatusInternalServerError)
@@ -25,8 +33,8 @@ func ReadComment(w http.ResponseWriter, r *http.Request) {
 
 func PostComment(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(jwtUserID{}).(int64)
-	commentReq := r.Context().Value(commentReqKey{}).(*db.CommentRequest)
-	if commentReq.ReqType != db.POST {
+	commentReq := r.Context().Value(commentReqKey{}).(*request.CommentRequest)
+	if commentReq.ReqType != request.POST {
 		http.Error(w, "", http.StatusMethodNotAllowed)
 		return
 	}
@@ -38,6 +46,16 @@ func PostComment(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "user does not exists", http.StatusBadRequest)
 		return
 	} else {
+		if commentReq.ReplyID != 0 {
+			if ok, err := db.CommentExists(commentReq.ReplyID); err != nil {
+				log.Error().Err(err).Msg("post comment error 1")
+				http.Error(w, "", http.StatusInternalServerError)
+				return
+			} else if !ok {
+				http.Error(w, "reply_id does not exists", http.StatusBadRequest)
+				return
+			}
+		}
 		commentReq.UserID = userID
 		err := db.CreateComment(commentReq)
 		if err != nil {
