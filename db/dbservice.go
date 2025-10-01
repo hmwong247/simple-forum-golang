@@ -57,13 +57,19 @@ const (
 
 	// read
 	COMMENTS_QUERY_ID_EXISTS = `SELECT id FROM Comments WHERE id = $1;`
-	COMMENTS_QUERY_ALL       = `SELECT * FROM COMMENTS;`
+	COMMENTS_QUERY_ALL       = `SELECT * FROM Comments;`
+	COMMENTS_QUERY_NEXT_PAGE = `SELECT * FROM Comments WHERE id > $1 LIMIT $2;`
 
 	// update
 	// COMMENTS_UDPATE_CONTENT = ``
 
 	// delete
 
+)
+
+// db const
+const (
+	PAGINATION_SIZE = 5
 )
 
 var (
@@ -151,21 +157,21 @@ func DeleteUser(userID int64) error {
 }
 
 func GetUserModelByID(id int64) (*UserModel, error) {
-	var userModel UserModel
+	var model UserModel
 	query := USERS_QUERY_ALL_ID
 	row := db.QueryRowx(query, id)
-	err := row.StructScan(&userModel)
+	err := row.StructScan(&model)
 
-	return &userModel, err
+	return &model, err
 }
 
 func GetUserModelByName(req *request.AccountRequest) (*UserModel, error) {
-	var userModel UserModel
+	var model UserModel
 	query := USERS_QUERY_ALL_NAME
 	row := db.QueryRowx(query, req.Username)
-	err := row.StructScan(&userModel)
+	err := row.StructScan(&model)
 
-	return &userModel, err
+	return &model, err
 }
 
 func UpdateUserPasshash(req *request.AccountRequest) error {
@@ -231,8 +237,8 @@ func CreateComment(req *request.CommentRequest) error {
 }
 
 func ReadAllComment() (*[]CommentModel, error) {
-	var comments []CommentModel
-	err := db.Select(&comments, COMMENTS_QUERY_ALL)
+	var models []CommentModel
+	err := db.Select(&models, COMMENTS_QUERY_ALL)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return &[]CommentModel{}, nil
@@ -240,7 +246,20 @@ func ReadAllComment() (*[]CommentModel, error) {
 		return &[]CommentModel{}, err
 	}
 
-	return &comments, nil
+	return &models, nil
+}
+
+func ReadCommentPage(cursor *request.CommentCursor) (*[]CommentModel, error) {
+	var models []CommentModel
+	err := db.Select(&models, COMMENTS_QUERY_NEXT_PAGE, cursor.LastID, PAGINATION_SIZE)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return &[]CommentModel{}, nil
+		}
+		return &[]CommentModel{}, err
+	}
+
+	return &models, nil
 }
 
 func CommentExists(id int64) (bool, error) {

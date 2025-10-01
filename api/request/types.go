@@ -21,3 +21,13 @@ type CommentRequest struct {
 	Content string      `json:"content,omitempty"`
 	ReplyID int64       `json:"replyID,omitempty"`
 }
+
+type CommentCursor struct {
+	// if the cursor contains both FirstID and LastID, the server should consider this as an invalid cursor
+
+	// if the cursor contains FirstID implicity imply the client wants to read page = page - 1
+	FirstID int64 `json:"firstID,omitempty"`
+
+	// if the cursor contains lastID implicity imply the client wants to read page = page + 1
+	LastID int64 `json:"lastID,omitempty"`
+}

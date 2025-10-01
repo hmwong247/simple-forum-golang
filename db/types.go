@@ -47,6 +47,3 @@ func (model *CommentModel) ToApiModel() response.ApiComment {
 		ReplyID:    replyID,
 	}
 }
-
-type ClientCursor struct {
-}

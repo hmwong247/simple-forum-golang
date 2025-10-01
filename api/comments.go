@@ -1,21 +1,69 @@
 package api
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"main/api/request"
 	"main/api/response"
 	"main/db"
 	"net/http"
+	"strings"
 
 	"github.com/rs/zerolog/log"
 )
 
 func ReadComment(w http.ResponseWriter, r *http.Request) {
-	models, err := db.ReadAllComment()
-	if err != nil {
-		log.Error().Err(err).Msg("read comment error")
-		http.Error(w, "", http.StatusInternalServerError)
-		return
+	param := r.URL.Query()
+	paramPage := strings.TrimSpace(param.Get("page"))
+	// log.Info().Str("param", paramPage).Msg("")
+
+	var models *[]db.CommentModel
+	var cursor request.CommentCursor
+	if len(paramPage) == 0 {
+		var err error
+		models, err = db.ReadAllComment()
+		if err != nil {
+			log.Error().Err(err).Msg("read comment error")
+			http.Error(w, "", http.StatusInternalServerError)
+			return
+		}
+	} else {
+		// decode base64 string
+		b, err := base64.RawURLEncoding.DecodeString(paramPage)
+		if err != nil {
+			log.Error().Err(err).Msg("base64 error")
+			http.Error(w, "", http.StatusBadRequest)
+			return
+		}
+		log.Info().Bytes("b", b).Msg("")
+
+		// decode string to struct
+		decoder := json.NewDecoder(bytes.NewReader(b))
+		if err := decoder.Decode(&cursor); err != nil {
+			log.Error().Err(err).Msg("json decode error")
+			http.Error(w, "", http.StatusBadRequest)
+			return
+		}
+		log.Info().Any("cursor", cursor).Msg("base64 encoding erorr, wtf JS?")
+
+		// read comment page
+		if ok, err := db.CommentExists(cursor.LastID); err != nil {
+			log.Error().Err(err).Msg("read comment error")
+			http.Error(w, "", http.StatusInternalServerError)
+			return
+		} else if !ok {
+			log.Warn().Err(err).Msg("read comment error")
+			http.Error(w, "id does not exists", http.StatusBadRequest)
+			return
+		}
+
+		models, err = db.ReadCommentPage(&cursor)
+		if err != nil {
+			log.Error().Err(err).Msg("read comment error")
+			http.Error(w, "", http.StatusInternalServerError)
+			return
+		}
 	}
 
 	var comments = []response.ApiComment{}
@@ -23,7 +71,7 @@ func ReadComment(w http.ResponseWriter, r *http.Request) {
 		comments = append(comments, model.ToApiModel())
 	}
 
-	err = json.NewEncoder(w).Encode(&comments)
+	err := json.NewEncoder(w).Encode(&comments)
 	if err != nil {
 		log.Error().Err(err).Msg("json encode error")
 		http.Error(w, "", http.StatusInternalServerError)
