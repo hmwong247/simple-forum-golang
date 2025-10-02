@@ -48,7 +48,20 @@ func ReadComment(w http.ResponseWriter, r *http.Request) {
 		log.Info().Any("cursor", cursor).Msg("base64 encoding erorr, wtf JS?")
 
 		// read comment page
-		if ok, err := db.CommentExists(cursor.LastID); err != nil {
+		if len(cursor.Direction) == 0 {
+			log.Warn().Err(err).Msg("read comment error")
+			http.Error(w, "id does not exists", http.StatusBadRequest)
+			return
+		}
+
+		var anchorID int64
+		if cursor.Direction == request.CURSOR_NEXT {
+			anchorID = cursor.LastID
+		} else {
+			anchorID = cursor.FirstID
+		}
+
+		if ok, err := db.CommentExists(anchorID); err != nil {
 			log.Error().Err(err).Msg("read comment error")
 			http.Error(w, "", http.StatusInternalServerError)
 			return

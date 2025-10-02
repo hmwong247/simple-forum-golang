@@ -22,8 +22,15 @@ type CommentRequest struct {
 	ReplyID int64       `json:"replyID,omitempty"`
 }
 
+type CursorDir string
+
+const (
+	CURSOR_NEXT CursorDir = "NEXT"
+	CURSOR_PREV CursorDir = "PREV"
+)
+
 type CommentCursor struct {
-	// if the cursor contains both FirstID and LastID, the server should consider this as an invalid cursor
+	Direction CursorDir `json:"direction"`
 
 	// if the cursor contains FirstID implicity imply the client wants to read page = page - 1
 	FirstID int64 `json:"firstID,omitempty"`

@@ -57,8 +57,9 @@ const (
 
 	// read
 	COMMENTS_QUERY_ID_EXISTS = `SELECT id FROM Comments WHERE id = $1;`
-	COMMENTS_QUERY_ALL       = `SELECT * FROM Comments;`
-	COMMENTS_QUERY_NEXT_PAGE = `SELECT * FROM Comments WHERE id > $1 LIMIT $2;`
+	COMMENTS_QUERY_ALL       = `SELECT * FROM Comments ORDER BY id;`
+	COMMENTS_QUERY_NEXT_PAGE = `SELECT * FROM Comments WHERE id > $1 ORDER BY id LIMIT $2;`
+	COMMENTS_QUERY_PREV_PAGE = `SELECT * FROM Comments WHERE id > (SELECT id FROM Comments WHERE id < $1 ORDER BY id DESC LIMIT 1 OFFSET $2) ORDER BY id LIMIT $2;`
 
 	// update
 	// COMMENTS_UDPATE_CONTENT = ``
@@ -69,7 +70,7 @@ const (
 
 // db const
 const (
-	PAGINATION_SIZE = 5
+	PAGINATION_SIZE = 3
 )
 
 var (
@@ -249,9 +250,9 @@ func ReadAllComment() (*[]CommentModel, error) {
 	return &models, nil
 }
 
-func ReadCommentPage(cursor *request.CommentCursor) (*[]CommentModel, error) {
+func readCommentNextPage(lastID int64) (*[]CommentModel, error) {
 	var models []CommentModel
-	err := db.Select(&models, COMMENTS_QUERY_NEXT_PAGE, cursor.LastID, PAGINATION_SIZE)
+	err := db.Select(&models, COMMENTS_QUERY_NEXT_PAGE, lastID, PAGINATION_SIZE)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return &[]CommentModel{}, nil
@@ -260,6 +261,27 @@ func ReadCommentPage(cursor *request.CommentCursor) (*[]CommentModel, error) {
 	}
 
 	return &models, nil
+}
+
+func readCommentPrevPage(firstID int64) (*[]CommentModel, error) {
+	var models []CommentModel
+	err := db.Select(&models, COMMENTS_QUERY_PREV_PAGE, firstID, PAGINATION_SIZE)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return &[]CommentModel{}, nil
+		}
+		return &[]CommentModel{}, err
+	}
+
+	return &models, nil
+}
+
+func ReadCommentPage(cursor *request.CommentCursor) (*[]CommentModel, error) {
+	if cursor.Direction == request.CURSOR_NEXT {
+		return readCommentNextPage(cursor.LastID)
+	} else {
+		return readCommentPrevPage(cursor.FirstID)
+	}
 }
 
 func CommentExists(id int64) (bool, error) {
