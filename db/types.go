@@ -27,6 +27,7 @@ type CommentModel struct {
 	UserID     int64          `db:"user_id" json:"user_id"`
 	Content    string         `db:"content" json:"content"`
 	ReplyID    *sql.NullInt64 `db:"reply_id" json:"reply_id,omitempty"`
+	Username   string         `db:"username" json:"username"`
 }
 
 func (model *CommentModel) ToApiModel() response.ApiComment {
@@ -45,5 +46,6 @@ func (model *CommentModel) ToApiModel() response.ApiComment {
 		UserID:     model.UserID,
 		Content:    model.Content,
 		ReplyID:    replyID,
+		Username:   model.Username,
 	}
 }

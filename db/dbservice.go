@@ -57,9 +57,9 @@ const (
 
 	// read
 	COMMENTS_QUERY_ID_EXISTS = `SELECT id FROM Comments WHERE id = $1;`
-	COMMENTS_QUERY_ALL       = `SELECT * FROM Comments ORDER BY id;`
-	COMMENTS_QUERY_NEXT_PAGE = `SELECT * FROM Comments WHERE id > $1 ORDER BY id LIMIT $2;`
-	COMMENTS_QUERY_PREV_PAGE = `SELECT * FROM Comments WHERE id > (SELECT id FROM Comments WHERE id < $1 ORDER BY id DESC LIMIT 1 OFFSET $2) ORDER BY id LIMIT $2;`
+	COMMENTS_QUERY_ALL       = `SELECT comments.*, users.username FROM comments INNER JOIN users ON comments.user_id = users.id ORDER BY comments.id;`
+	COMMENTS_QUERY_NEXT_PAGE = `SELECT comments.*, users.username FROM comments INNER JOIN users ON comments.user_id = users.id WHERE comments.id > $1 ORDER BY comments.id LIMIT $2;`
+	COMMENTS_QUERY_PREV_PAGE = `SELECT comments.*, users.username FROM comments INNER JOIN users ON comments.user_id = users.id WHERE comments.id > (SELECT id FROM Comments WHERE id < $1 ORDER BY id DESC LIMIT 1 OFFSET $2) ORDER BY comments.id LIMIT $2;`
 
 	// update
 	// COMMENTS_UDPATE_CONTENT = ``

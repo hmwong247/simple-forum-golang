@@ -30,13 +30,13 @@ func ReadComment(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		// decode base64 string
-		b, err := base64.RawURLEncoding.DecodeString(paramPage)
+		b, err := base64.StdEncoding.DecodeString(paramPage)
 		if err != nil {
 			log.Error().Err(err).Msg("base64 error")
 			http.Error(w, "", http.StatusBadRequest)
 			return
 		}
-		log.Info().Bytes("b", b).Msg("")
+		log.Info().Bytes("cursor json bytes", b).Msg("")
 
 		// decode string to struct
 		decoder := json.NewDecoder(bytes.NewReader(b))
@@ -45,7 +45,6 @@ func ReadComment(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "", http.StatusBadRequest)
 			return
 		}
-		log.Info().Any("cursor", cursor).Msg("base64 encoding erorr, wtf JS?")
 
 		// read comment page
 		if len(cursor.Direction) == 0 {
@@ -61,14 +60,17 @@ func ReadComment(w http.ResponseWriter, r *http.Request) {
 			anchorID = cursor.FirstID
 		}
 
-		if ok, err := db.CommentExists(anchorID); err != nil {
-			log.Error().Err(err).Msg("read comment error")
-			http.Error(w, "", http.StatusInternalServerError)
-			return
-		} else if !ok {
-			log.Warn().Err(err).Msg("read comment error")
-			http.Error(w, "id does not exists", http.StatusBadRequest)
-			return
+		// id = 1 means this is an init read from client
+		if anchorID != 1 {
+			if ok, err := db.CommentExists(anchorID); err != nil {
+				log.Error().Err(err).Msg("read comment error")
+				http.Error(w, "", http.StatusInternalServerError)
+				return
+			} else if !ok {
+				log.Warn().Err(err).Msg("read comment error")
+				http.Error(w, "id does not exists", http.StatusBadRequest)
+				return
+			}
 		}
 
 		models, err = db.ReadCommentPage(&cursor)

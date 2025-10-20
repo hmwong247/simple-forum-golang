@@ -26,6 +26,7 @@ services:
     shm_size: 128mb
     volumes:
       - db_data:/var/lib/postgresql/18/docker
+      - /etc/localtime:/etc/localtime:ro
     environment:
       <<: *env
     healthcheck:

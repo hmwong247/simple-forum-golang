@@ -9,4 +9,5 @@ type ApiComment struct {
 	UserID     int64      `json:"user_id"`
 	Content    string     `json:"content"`
 	ReplyID    *int64     `json:"reply_id,omitempty"`
+	Username   string     `json:"username"`
 }
